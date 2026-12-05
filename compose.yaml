@@ -1,3 +1,4 @@
+
 name: ubuntu22
 
 services:
@@ -15,7 +16,6 @@ services:
 
     network_mode: host
 
-    # Con red host, Docker no añade automáticamente el hostname a /etc/hosts.
     extra_hosts:
       - "ubuntu22-humble:127.0.0.1"
 
@@ -23,33 +23,35 @@ services:
     tty: true
     init: true
 
-    # Prioridad relativa bajo carga, sin limitar núcleos ni memoria del host.
+    # Prioridad relativa de CPU y memoria compartida.
     cpu_shares: ${SIM_CPU_SHARES:-4096}
-    # Tope de memoria compartida; se consume solo cuando las aplicaciones la usan.
     shm_size: ${SIM_SHM_SIZE:-2gb}
 
-    # DRM es la interfaz estándar de Linux; no fija fabricante ni modelo.
-    # El montaje vacío permite arrancar también sin dispositivos gráficos.
+    # Acceso a dispositivos gráficos mediante DRM.
     device_cgroup_rules:
       - 'c 226:* rwm'
 
-    # Detectar los grupos al arrancar evita export y GID propios de cada host.
-    # El usuario configurado en la imagen también se conserva en docker exec.
+    # Configuración automática de los grupos de acceso a la GPU.
     entrypoint:
       - /bin/bash
       - -c
       - |
           set -e
           sim_user="$$(id -un)"
+
           for node in /dev/dri/card* /dev/dri/renderD*; do
               [ -c "$$node" ] || continue
+
               sim_gid="$$(stat -c '%g' "$$node")"
+
               if ! getent group "$$sim_gid" >/dev/null; then
                   sudo groupadd --gid "$$sim_gid" "host-dri-$$sim_gid"
               fi
+
               sim_group="$$(getent group "$$sim_gid" | cut -d: -f1)"
               sudo usermod --append --groups "$$sim_group" "$$sim_user"
           done
+
           exec sudo -E -H -u "$$sim_user" /ros_entrypoint.sh "$$@"
       - --
 
@@ -62,8 +64,20 @@ services:
       - RMW_IMPLEMENTATION=${RMW_IMPLEMENTATION:-rmw_fastrtps_cpp}
 
     volumes:
+      # Código fuente y archivos compartidos con el anfitrión.
       - ./carpeta_compartida:/home/user/carpeta_compartida
+
+      # Metadatos Git necesarios para PX4 y sus submódulos.
+      - type: bind
+        source: ./.git
+        target: /home/user/.git
+        bind:
+          create_host_path: false
+
+      # Comunicación con el servidor gráfico X11.
       - /tmp/.X11-unix:/tmp/.X11-unix:rw
+
+      # Aceleración gráfica por hardware.
       - type: bind
         source: /dev/dri
         target: /dev/dri
@@ -74,3 +88,4 @@ services:
     working_dir: /home/user/carpeta_compartida
 
     command: sleep infinity
+
