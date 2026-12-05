@@ -1,0 +1,4 @@
+[submodule "carpeta_compartida/PX4-Autopilot"]
+	path = carpeta_compartida/PX4-Autopilot
+	url = git@github.com:HeliodoroTejada/PX4-Autopilot.git
+	branch = pr/dshot_rpm_control
