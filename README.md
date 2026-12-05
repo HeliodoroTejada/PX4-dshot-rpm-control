@@ -27,6 +27,7 @@ docker stop ubuntu22_humble
 ```bash
 cd /home/user/carpeta_compartida/PX4-Autopilot
 make px4_sitl gz_x500
+gz service -s /world/default/entity/system/add   --reqtype gz.msgs.EntityPlugin_V   --reptype gz.msgs.Boolean   --timeout 5000   --req 'entity { id: 10 } plugins { filename: "gz-sim-joint-state-publisher-system" name: "gz::sim::systems::JointStatePublisher" }'
 ```
 
 ## Permisos para abrir ventanas gráficas
