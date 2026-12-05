@@ -1,0 +1,76 @@
+name: ubuntu22
+
+services:
+  ubuntu22:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        USER_UID: ${HOST_UID:-1000}
+        USER_GID: ${HOST_GID:-1000}
+
+    image: miera-ubuntu22-humble:working
+    container_name: ubuntu22_humble
+    hostname: ubuntu22-humble
+
+    network_mode: host
+
+    # Con red host, Docker no añade automáticamente el hostname a /etc/hosts.
+    extra_hosts:
+      - "ubuntu22-humble:127.0.0.1"
+
+    stdin_open: true
+    tty: true
+    init: true
+
+    # Prioridad relativa bajo carga, sin limitar núcleos ni memoria del host.
+    cpu_shares: ${SIM_CPU_SHARES:-4096}
+    # Tope de memoria compartida; se consume solo cuando las aplicaciones la usan.
+    shm_size: ${SIM_SHM_SIZE:-2gb}
+
+    # DRM es la interfaz estándar de Linux; no fija fabricante ni modelo.
+    # El montaje vacío permite arrancar también sin dispositivos gráficos.
+    device_cgroup_rules:
+      - 'c 226:* rwm'
+
+    # Detectar los grupos al arrancar evita export y GID propios de cada host.
+    # El usuario configurado en la imagen también se conserva en docker exec.
+    entrypoint:
+      - /bin/bash
+      - -c
+      - |
+          set -e
+          sim_user="$$(id -un)"
+          for node in /dev/dri/card* /dev/dri/renderD*; do
+              [ -c "$$node" ] || continue
+              sim_gid="$$(stat -c '%g' "$$node")"
+              if ! getent group "$$sim_gid" >/dev/null; then
+                  sudo groupadd --gid "$$sim_gid" "host-dri-$$sim_gid"
+              fi
+              sim_group="$$(getent group "$$sim_gid" | cut -d: -f1)"
+              sudo usermod --append --groups "$$sim_group" "$$sim_user"
+          done
+          exec sudo -E -H -u "$$sim_user" /ros_entrypoint.sh "$$@"
+      - --
+
+    environment:
+      - DISPLAY=${DISPLAY:-}
+      - QT_X11_NO_MITSHM=1
+      - LIBGL_ALWAYS_SOFTWARE=${LIBGL_ALWAYS_SOFTWARE:-0}
+      - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-0}
+      - ROS_LOCALHOST_ONLY=0
+      - RMW_IMPLEMENTATION=${RMW_IMPLEMENTATION:-rmw_fastrtps_cpp}
+
+    volumes:
+      - ./carpeta_compartida:/home/user/carpeta_compartida
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw
+      - type: bind
+        source: /dev/dri
+        target: /dev/dri
+        read_only: true
+        bind:
+          create_host_path: true
+
+    working_dir: /home/user/carpeta_compartida
+
+    command: sleep infinity

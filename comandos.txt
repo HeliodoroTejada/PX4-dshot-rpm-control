@@ -1,0 +1,15 @@
+# HOST: construir y crear/recrear (primer comando habitual).
+HOST_UID=$(id -u) HOST_GID=$(id -g) docker compose up -d --build
+
+# HOST: arrancar cuando esté parado (segundo comando habitual).
+docker start ubuntu22_humble
+
+# HOST: abrir una terminal (tercer comando habitual).
+docker exec -it ubuntu22_humble bash
+
+# HOST: detener al terminar.
+docker stop ubuntu22_humble
+
+# CONTENEDOR: simulación.
+cd /home/user/carpeta_compartida/PX4-Autopilot
+make px4_sitl gz_x500
